@@ -10,7 +10,13 @@ date: 2026-11-30
 
 ## Run Kitesurf with Docker
 
-You can now run Kitesurf with Docker. The image runs the engine on `workerd`, the open-source Workers runtime, and does not need Node.js or a Cloudflare account. Use it, for example, to run end-to-end tests with Playwright or Puppeteer in CI.
+You can now run Kitesurf with Docker. The image runs the engine on `workerd`, the open-source Workers runtime, and does not need Node.js or a Cloudflare account. Use it to test sites that you trust, such as your own app, for example with Playwright or Puppeteer end-to-end tests in CI.
+
+:::caution[Use the image with trusted sites only]
+The Docker image is not a hardened sandbox. It runs page JavaScript in a local `workerd` process, which [is not a security boundary for untrusted code](/workers/local-development/#security-considerations), and a container does not make it one. Do not open untrusted or potentially malicious sites with the image. To browse sites that you do not control, use [Kitesurf through Browser Run](/browser-run/kitesurf/).
+
+The engine also has no authentication. Do not publish its port on a public network.
+:::
 
 ```bash
 docker run --rm -p 127.0.0.1:8787:8787 ghcr.io/cloudflare/kitesurf
@@ -35,10 +41,6 @@ await browser.close();
 - The repository has [example Playwright and Puppeteer test suites](https://github.com/cloudflare/kitesurf/tree/main/docker/examples) that run against the image, with a Compose file and an example GitHub Actions job.
 
 For configuration options, refer to [Run with Docker](https://github.com/cloudflare/kitesurf#run-with-docker).
-
-:::caution
-Do not open untrusted sites with the image. `workerd` [is not a hardened sandbox](/workers/local-development/#security-considerations), and a container does not make it one. The engine has no authentication, so do not publish its port on a public network.
-:::
 
 ## WebMCP updates
 
