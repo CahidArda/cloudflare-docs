@@ -10,6 +10,8 @@ products:
 
 import {
 	APIRequest,
+	CliVariant,
+	CliVariants,
 	DashButton,
 	Render,
 	Steps,
@@ -86,7 +88,7 @@ If your origin service presents a certificate that is not issued by one of these
 
 ### TLS certificate verification mode
 
-You can configure how the connection to your origin service verifies TLS certificates by setting the `--cert-verification-mode` option when creating or updating a VPC Service, or by choosing a **TLS certificate verification** option in the dashboard. This applies to both HTTP and TCP service types.
+You can configure how the connection to your origin service verifies TLS certificates by setting `--tls-settings-cert-verification-mode` (`cf`) or `--cert-verification-mode` (Wrangler) when creating or updating a VPC Service, or by choosing a **TLS certificate verification** option in the dashboard. This applies to both HTTP and TCP service types.
 
 | Mode          | Description                                                   |
 | ------------- | ------------------------------------------------------------- |
@@ -103,7 +105,7 @@ Private services often use certificates issued by a private certificate authorit
 
 You can configure a custom CA, a client certificate, or both. For `http` services, these settings apply to connections that use the `https` scheme, not plaintext HTTP. For `tcp` services, they apply to the TLS connection to your service, including PostgreSQL databases used with [Hyperdrive](/hyperdrive/configuration/connect-to-private-database-vpc/).
 
-You can configure custom CA and client certificates in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers/vpc), with Wrangler, the [API](/api/resources/connectivity/subresources/directory/subresources/services/), or [Terraform](/workers-vpc/configuration/vpc-services/terraform/#custom-ca-and-client-certificates).
+You can configure custom CA and client certificates in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers/vpc), with the Cloudflare CLI (`cf`), Wrangler, the [API](/api/resources/connectivity/subresources/directory/subresources/services/), or [Terraform](/workers-vpc/configuration/vpc-services/terraform/#custom-ca-and-client-certificates).
 
 ### Upload certificates
 
@@ -128,17 +130,31 @@ You can upload certificates without leaving the VPC Service form, when you creat
 
 </Steps>
 
-The dashboard uploads the certificate to your account and selects it in the VPC Service form. Certificates uploaded with Wrangler or the API also appear in the **Custom certificate authority** and **Client certificate** lists.
+The dashboard uploads the certificate to your account and selects it in the VPC Service form. Certificates uploaded with `cf`, Wrangler, or the API also appear in the **Custom certificate authority** and **Client certificate** lists.
 
 If you do not have permission to upload certificates, the dashboard shows a link to these instructions instead of the upload buttons. You can still select certificates that are already uploaded to the account.
 
 </TabItem>
-<TabItem label="Wrangler">
+<TabItem label="CLI">
+
+<CliVariants>
+<CliVariant cli="wrangler">
 
 ```sh
 npx wrangler cert upload certificate-authority --ca-cert ./ca.pem --name private-ca
 npx wrangler cert upload mtls-certificate --cert ./client.pem --key ./client-key.pem --name private-client
 ```
+
+</CliVariant>
+<CliVariant cli="cf">
+
+```sh
+cf ssl mtls-certificates create --name private-ca --ca --certificates @./ca.pem
+cf ssl mtls-certificates create --name private-client --no-ca --certificates @./client.pem --private-key @./client-key.pem
+```
+
+</CliVariant>
+</CliVariants>
 
 </TabItem>
 <TabItem label="API">
@@ -221,7 +237,10 @@ To add or change certificates on an existing VPC Service:
 The **TLS settings** section shows the verification mode and the names of the certificates attached to the service.
 
 </TabItem>
-<TabItem label="Wrangler">
+<TabItem label="CLI">
+
+<CliVariants>
+<CliVariant cli="wrangler">
 
 ```sh
 npx wrangler vpc service create private-api \
@@ -233,6 +252,24 @@ npx wrangler vpc service create private-api \
   --client-certificate <CLIENT_CERTIFICATE_ID> \
   --cert-verification-mode verify_full
 ```
+
+</CliVariant>
+<CliVariant cli="cf">
+
+```sh
+cf workers-vpc services create \
+  --name private-api \
+  --type http \
+  --https-port 443 \
+  --host-hostname api.internal.example \
+  --host-resolver-network-tunnel-id <TUNNEL_ID> \
+  --tls-settings-certificate-authority <CA_CERTIFICATE_ID> \
+  --tls-settings-client-certificate <CLIENT_CERTIFICATE_ID> \
+  --tls-settings-cert-verification-mode verify_full
+```
+
+</CliVariant>
+</CliVariants>
 
 </TabItem>
 <TabItem label="API">
@@ -296,7 +333,10 @@ To rotate a certificate, upload the new certificate, then update the VPC Service
 The dashboard keeps the settings you do not change. For example, replacing the client certificate keeps the custom CA and the verification mode. Editing the name, host, or ports of a VPC Service also keeps its TLS settings.
 
 </TabItem>
-<TabItem label="Wrangler">
+<TabItem label="CLI">
+
+<CliVariants>
+<CliVariant cli="wrangler">
 
 Updating a VPC Service replaces its complete configuration, including TLS settings. Include every TLS setting the service should keep. Certificate references and the verification mode that you omit are cleared, and an update without TLS settings returns the service to the default verification (`verify_full` with publicly trusted CAs and Cloudflare Origin CA).
 
@@ -314,6 +354,34 @@ npx wrangler vpc service update <SERVICE_ID> \
   --cert-verification-mode verify_full
 ```
 
+</CliVariant>
+<CliVariant cli="cf">
+
+`cf workers-vpc services update` sends a `PUT` request that replaces the complete service configuration, including TLS settings. Certificate references and the verification mode that you omit are cleared, and an update without TLS settings returns the service to the default verification (`verify_full` with publicly trusted CAs and Cloudflare Origin CA).
+
+First, inspect the current configuration so you include every field and TLS setting the service should keep:
+
+```sh
+cf workers-vpc services get <SERVICE_ID>
+```
+
+Then update the service with the full configuration. For example, to rotate the client certificate while keeping the custom CA:
+
+```sh
+cf workers-vpc services update <SERVICE_ID> \
+  --name private-api \
+  --type http \
+  --https-port 443 \
+  --host-hostname api.internal.example \
+  --host-resolver-network-tunnel-id <TUNNEL_ID> \
+  --tls-settings-certificate-authority <CA_CERTIFICATE_ID> \
+  --tls-settings-client-certificate <NEW_CLIENT_CERTIFICATE_ID> \
+  --tls-settings-cert-verification-mode verify_full
+```
+
+</CliVariant>
+</CliVariants>
+
 </TabItem>
 <TabItem label="API">
 
@@ -322,7 +390,7 @@ Updating a VPC Service with the [API](/api/resources/connectivity/subresources/d
 </TabItem>
 </Tabs>
 
-Removing a certificate reference from a VPC Service, or deleting the VPC Service, does not delete the uploaded certificate. To delete it, use `wrangler cert delete` or the [Delete mTLS certificate endpoint](/api/resources/mtls_certificates/methods/delete/).
+Removing a certificate reference from a VPC Service, or deleting the VPC Service, does not delete the uploaded certificate. To delete it, run `cf ssl mtls-certificates delete <CERTIFICATE_ID>`, run `wrangler cert delete`, or use the [Delete mTLS certificate endpoint](/api/resources/mtls_certificates/methods/delete/).
 
 If a certificate does not match your origin, the connection fails instead of falling back to weaker verification, and `fetch()` throws an exception that includes the reason, for example `CERTIFICATE_VERIFY_FAILED`. Refer to [Troubleshooting](/workers-vpc/reference/troubleshooting/) for TLS errors.
 
@@ -450,29 +518,72 @@ The following example creates a TCP service for a PostgreSQL database that prese
 
 ## Workers binding configuration
 
-Once you have created a VPC Service, you can bind it to your Worker:
+Once you have created a VPC Service, you can bind it to your Worker. To connect to the VPC Service during local development with [remote bindings](/workers/local-development/#remote-bindings), set `dev: { remote: true }` in `cloudflare.config.ts` or `remote: true` in your Wrangler configuration:
 
-<WranglerConfig>
+<WranglerConfig
+	cfConfig={`import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+	worker: {
+		name: "my-worker",
+		entrypoint,
+		compatibilityDate: "$today",
+		env: {
+			PRIVATE_API: bindings.vpcService({
+				id: "e6a0817c-79c5-40ca-9776-a1c019defe70",
+				dev: { remote: true },
+			}),
+		},
+	},
+});`}
+>
 ```jsonc
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "my-worker",
-	"main": "src/index.js",
+	"main": "src/index.ts",
 	"upload_source_maps": true,
+	"compatibility_date": "$today",
 	"vpc_services": [
 		{
 			"binding": "PRIVATE_API",
 			"service_id": "e6a0817c-79c5-40ca-9776-a1c019defe70",
-			"remote": true // When true, utilizes [remote bindings](/workers/local-development/#remote-bindings) to allow access to the VPC Service during local development.
+			"remote": true
 		}
 	]
 }
 ```
 </WranglerConfig>
 
-You can have multiple VPC service bindings:
+You can configure multiple VPC Service bindings on the same Worker:
 
-<WranglerConfig>
+<WranglerConfig
+	cfConfig={`import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+	worker: {
+		name: "my-worker",
+		entrypoint,
+		compatibilityDate: "$today",
+		env: {
+			PRIVATE_API: bindings.vpcService({
+				id: "daf43e8c-a81a-4242-9912-4a2ebe4fdd79",
+				dev: { remote: true },
+			}),
+			PRIVATE_DATABASE: bindings.vpcService({
+				id: "453b6067-1327-420d-89b3-2b6ad16e6551",
+				dev: { remote: true },
+			}),
+			INTERNAL_CACHE: bindings.vpcService({
+				id: "6c39b574-237e-49f4-852a-cea5a93ed8f9",
+				dev: { remote: true },
+			}),
+		},
+	},
+});`}
+>
 ```jsonc
 {
 	"vpc_services": [
@@ -494,7 +605,6 @@ You can have multiple VPC service bindings:
 	]
 }
 ```
-
 </WranglerConfig>
 
 ## Required roles
